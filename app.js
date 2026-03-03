@@ -7,7 +7,7 @@ const bodyParser = require("body-parser");
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Middleware
+// ================= MIDDLEWARE =================
 app.use(bodyParser.urlencoded({ extended: false }));
 app.use(express.json());
 app.use(
@@ -18,7 +18,7 @@ app.use(
   })
 );
 
-// MySQL Connection
+// ================= MYSQL CONNECTION =================
 const db = mysql.createConnection({
   host: process.env.DB_HOST || "localhost",
   user: process.env.DB_USER || "student",
@@ -34,7 +34,7 @@ db.connect((err) => {
   }
 });
 
-// Create Tables if not exist
+// ================= CREATE TABLES =================
 db.query(`
 CREATE TABLE IF NOT EXISTS users (
   id INT AUTO_INCREMENT PRIMARY KEY,
@@ -74,9 +74,14 @@ const pageLayout = (title, content) => `
 </html>
 `;
 
-// ================= HEALTH =================
+// ================= ROOT ROUTE (FIXED) =================
+app.get("/", (req, res) => {
+  res.redirect("/login");
+});
+
+// ================= HEALTH CHECK =================
 app.get("/health", (req, res) => {
-  res.status(200).send("OK");
+  res.status(200).json({ status: "UP" });
 });
 
 // ================= REGISTER =================
@@ -96,12 +101,14 @@ app.post("/register", async (req, res) => {
   const { username, password } = req.body;
   const hash = await bcrypt.hash(password, 10);
 
-  db.query("INSERT INTO users (username, password) VALUES (?, ?)",
+  db.query(
+    "INSERT INTO users (username, password) VALUES (?, ?)",
     [username, hash],
     (err) => {
       if (err) return res.send("User already exists");
       res.redirect("/login");
-    });
+    }
+  );
 });
 
 // ================= LOGIN =================
@@ -119,15 +126,19 @@ app.get("/login", (req, res) => {
 app.post("/login", (req, res) => {
   const { username, password } = req.body;
 
-  db.query("SELECT * FROM users WHERE username = ?", [username], async (err, results) => {
-    if (results.length === 0) return res.send("Invalid user");
+  db.query(
+    "SELECT * FROM users WHERE username = ?",
+    [username],
+    async (err, results) => {
+      if (results.length === 0) return res.send("Invalid user");
 
-    const match = await bcrypt.compare(password, results[0].password);
-    if (!match) return res.send("Wrong password");
+      const match = await bcrypt.compare(password, results[0].password);
+      if (!match) return res.send("Wrong password");
 
-    req.session.user = username;
-    res.redirect("/dashboard");
-  });
+      req.session.user = username;
+      res.redirect("/dashboard");
+    }
+  );
 });
 
 // ================= DASHBOARD =================
@@ -172,11 +183,13 @@ app.post("/add-student", (req, res) => {
 // ================= VIEW STUDENTS =================
 app.get("/students", (req, res) => {
   db.query("SELECT * FROM students", (err, results) => {
-    let rows = results.map(s => `
+    if (err) return res.send("Error fetching students");
+
+    let rows = results.map((s) => `
       <tr>
         <td>${s.id}</td>
         <td>${s.name}</td>
-        <td>${s.dob.toISOString().split('T')[0]}</td>
+        <td>${s.dob ? s.dob.toISOString().split("T")[0] : ""}</td>
         <td>${s.class}</td>
         <td>${s.subject}</td>
         <td>${s.marks}</td>
@@ -204,6 +217,7 @@ app.get("/logout", (req, res) => {
   res.redirect("/login");
 });
 
+// ================= START SERVER =================
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`Server running on port ${PORT}`);
 });
